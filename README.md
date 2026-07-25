@@ -73,10 +73,16 @@ my-observability-stack/
 │   │   ├── values.yaml                 # grafana/loki Helm values
 │   │   └── promtail-values.yaml        # grafana/promtail Helm values
 │   ├── alertmanager/webhook-simulator.yaml
-│   └── sample-app/
-│       ├── deployment.yaml
-│       ├── service.yaml
-│       └── servicemonitor.yaml
+│   ├── sample-app/
+│   │   ├── deployment.yaml
+│   │   ├── service.yaml
+│   │   └── servicemonitor.yaml
+│   └── networkpolicies/         # optional, see "Security" section
+│       ├── 00-default-deny.yaml
+│       ├── 10-flask-app.yaml
+│       ├── 20-prometheus.yaml
+│       ├── 30-alertmanager.yaml
+│       └── 40-loki.yaml
 ├── alerts/app-alerts.yaml       # PrometheusRule: alert definitions
 ├── README.md
 └── .env.example
@@ -205,6 +211,16 @@ kubectl apply -f alerts/app-alerts.yaml
 kubectl apply -f kubernetes/alertmanager/webhook-simulator.yaml
 ```
 
+### 5.8 (Optional) Apply NetworkPolicies
+
+```bash
+kubectl apply -f kubernetes/networkpolicies/
+```
+
+See [Security](#12-security) for what these restrict and the CNI caveat —
+apply this last, after confirming the stack works end-to-end, so it's easy
+to tell whether anything broke because of it.
+
 ## 6. Accessing the UIs
 
 ```bash
@@ -326,6 +342,7 @@ helm uninstall grafana prometheus loki promtail -n observability
 kubectl delete -f kubernetes/sample-app/
 kubectl delete -f alerts/app-alerts.yaml
 kubectl delete -f kubernetes/alertmanager/webhook-simulator.yaml
+kubectl delete -f kubernetes/networkpolicies/   # if applied
 kubectl delete -f kubernetes/namespace.yaml   # removes any remaining PVCs/secrets in the namespace
 
 # If using a local cluster you no longer need:
@@ -333,7 +350,47 @@ minikube delete
 # or: kind delete cluster
 ```
 
-## 12. Design Notes & Trade-offs
+## 12. Security
+
+**Implemented:**
+- Grafana admin credentials come from a Kubernetes `Secret`
+  (`grafana-admin-credentials`), never hardcoded in `values.yaml`.
+- Nothing is exposed publicly by default — Grafana, Prometheus, and
+  Alertmanager are all `ClusterIP` and reached via `kubectl port-forward`.
+- The sample app runs as a non-root container user.
+- `kubernetes/networkpolicies/` contains a default-deny-ingress policy for
+  the `observability` namespace plus explicit allow rules so only the
+  expected callers can reach each component (e.g. only Prometheus can hit
+  the app's `/metrics` port; only Grafana can query Prometheus/Loki/
+  Alertmanager). Apply them with:
+  ```bash
+  kubectl apply -f kubernetes/networkpolicies/
+  ```
+  **Caveat:** `NetworkPolicy` objects are only enforced if your cluster's
+  CNI implements them. Minikube's default driver (and Kind's default
+  `kindnet`) do **not** enforce `NetworkPolicy` — the policies apply
+  cleanly but silently do nothing. To actually test enforcement locally,
+  start Minikube with `--cni=calico` (or use Kind with a Calico/Cilium
+  overlay). Also note that `kubectl port-forward` and kubelet
+  liveness/readiness probes originate from the node rather than from a
+  pod, so depending on the CNI they can behave differently under a
+  default-deny policy than pod-to-pod traffic — verify probes and
+  port-forward access still work after applying these policies before
+  relying on them.
+
+**Not implemented / next steps:**
+- TLS anywhere (port-forward traffic is unencrypted).
+- RBAC beyond a single Grafana admin account — no read-only or per-team
+  roles.
+- Prometheus's `/metrics` endpoint is unauthenticated, which is normal for
+  scrape targets but means anything with pod-network access (or that
+  bypasses the `NetworkPolicy` above) can read it.
+- The Alertmanager webhook URL is currently in `values.yaml` in plaintext;
+  in a real deployment it should come from a `Secret` instead.
+- Putting Grafana behind an Ingress with OAuth2/SSO instead of a shared
+  admin password, for anything beyond local evaluation.
+
+## 13. Design Notes & Trade-offs
 
 - **Filesystem storage for Loki** keeps this demo simple (no object storage
   dependency); for real production use, swap to S3/GCS-backed storage.
