@@ -1,0 +1,42 @@
+# Requires the Prometheus Operator CRDs (installed automatically by kube-prometheus-stack).
+# Apply with: kubectl apply -f alerts/app-alerts.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: flask-app-alerts
+  namespace: observability
+  labels:
+    # Must match the ruleSelector configured in kubernetes/prometheus/values.yaml
+    release: prometheus
+spec:
+  groups:
+    - name: flask-app.rules
+      rules:
+        - alert: HighLatencyAlert
+          expr: >
+            histogram_quantile(0.50,
+              sum(rate(flask_app_request_latency_seconds_bucket{endpoint="/hello"}[5m])) by (le)
+            ) > 0.5
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High average request latency on /hello"
+            description: >
+              The median request latency for the /hello endpoint has exceeded
+              0.5s for over 1 minute. Current value: {{ $value | printf "%.2f" }}s.
+
+        - alert: HighErrorRateAlert
+          expr: >
+            sum(rate(flask_app_requests_total{endpoint="/hello", http_status="500"}[5m]))
+            /
+            sum(rate(flask_app_requests_total{endpoint="/hello"}[5m]))
+            > 0.05
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "High HTTP 5xx error rate on /hello"
+            description: >
+              More than 5% of requests to /hello have returned HTTP 500 over
+              the last 5 minutes. Current ratio: {{ $value | printf "%.2f" }}.

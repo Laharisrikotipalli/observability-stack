@@ -1,0 +1,91 @@
+# A minimal in-cluster HTTP endpoint that logs any alert payload it receives.
+# This stands in for a real Slack/email integration so alert delivery can be
+# verified end-to-end without external credentials.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: webhook-simulator-code
+  namespace: observability
+data:
+  app.py: |
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import json
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            try:
+                payload = json.loads(body)
+            except Exception:
+                payload = body.decode(errors="replace")
+            print(json.dumps({"received_alert": payload}, default=str), flush=True)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, format, *args):
+            pass  # noisy default access logs suppressed; we print structured JSON above
+
+    if __name__ == "__main__":
+        HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webhook-simulator
+  namespace: observability
+  labels:
+    app: webhook-simulator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: webhook-simulator
+  template:
+    metadata:
+      labels:
+        app: webhook-simulator
+    spec:
+      containers:
+        - name: webhook-simulator
+          image: python:3.12-slim
+          command: ["python", "/app/app.py"]
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: code
+              mountPath: /app
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 50m
+              memory: 64Mi
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: code
+          configMap:
+            name: webhook-simulator-code
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: webhook-simulator
+  namespace: observability
+spec:
+  selector:
+    app: webhook-simulator
+  ports:
+    - port: 8080
+      targetPort: 8080

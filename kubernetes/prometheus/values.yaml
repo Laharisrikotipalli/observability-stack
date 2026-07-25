@@ -1,0 +1,96 @@
+# Helm values for the "kube-prometheus-stack" chart
+# Install with:
+#   helm install prometheus prometheus-community/kube-prometheus-stack \
+#     -n observability -f kubernetes/prometheus/values.yaml
+
+prometheus:
+  prometheusSpec:
+    # Only pick up ServiceMonitors labeled release: prometheus (see servicemonitor.yaml)
+    serviceMonitorSelector:
+      matchLabels:
+        release: prometheus
+    serviceMonitorNamespaceSelector: {}
+    ruleSelector:
+      matchLabels:
+        release: prometheus
+    ruleNamespaceSelector: {}
+
+    retention: 7d
+
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 100m
+        memory: 128Mi
+    storage:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 2Gi
+
+  # Alertmanager routing/receivers config.
+  # Replace the webhook URL with your own (e.g. a RequestBin URL, or the simple
+  # webhook-simulator described in the README) before applying.
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: "webhook-notifier"
+      group_by: ["alertname", "namespace"]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 1h
+      routes:
+        - receiver: "webhook-notifier"
+          matchers:
+            - severity =~ "warning|critical"
+    receivers:
+      - name: "webhook-notifier"
+        webhook_configs:
+          - url: "http://webhook-simulator.observability.svc.cluster.local:8080/alert"
+            send_resolved: true
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 50m
+      memory: 64Mi
+
+# Grafana is deployed separately via kubernetes/grafana/values.yaml,
+# so disable the sub-chart bundled with kube-prometheus-stack to avoid duplication.
+grafana:
+  enabled: false

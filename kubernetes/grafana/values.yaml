@@ -1,0 +1,76 @@
+# Helm values for the "grafana/grafana" chart
+# Install with:
+#   kubectl create secret generic grafana-admin-credentials \
+#     -n observability --from-literal=admin-user=admin \
+#     --from-literal=admin-password='<CHOOSE_A_STRONG_PASSWORD>'
+#
+#   helm install grafana grafana/grafana \
+#     -n observability -f kubernetes/grafana/values.yaml
+
+admin:
+  existingSecret: "grafana-admin-credentials"
+  userKey: admin-user
+  passwordKey: admin-password
+
+persistence:
+  enabled: true
+  size: 2Gi
+  accessModes: ["ReadWriteOnce"]
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+
+livenessProbe:
+  httpGet:
+    path: /api/health
+    port: 3000
+  initialDelaySeconds: 15
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /api/health
+    port: 3000
+  initialDelaySeconds: 5
+  periodSeconds: 5
+
+service:
+  type: ClusterIP
+  port: 80
+
+# Datasources: Prometheus (metrics) + Loki (logs)
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus-kube-prometheus-prometheus.observability.svc.cluster.local:9090
+        isDefault: true
+      - name: Loki
+        type: loki
+        access: proxy
+        url: http://loki.observability.svc.cluster.local:3100
+
+# Auto-provision the exported dashboards from kubernetes/grafana/dashboards/
+dashboardsConfigMaps:
+  default: "grafana-dashboards"
+
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: default
+        orgId: 1
+        folder: ""
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards/default

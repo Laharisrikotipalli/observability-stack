@@ -1,0 +1,21 @@
+# Requires the Prometheus Operator CRDs (installed automatically by kube-prometheus-stack).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: flask-app
+  namespace: observability
+  labels:
+    # Must match the serviceMonitorSelector configured in kubernetes/prometheus/values.yaml
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: flask-app
+  namespaceSelector:
+    matchNames:
+      - observability
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+      honorLabels: true

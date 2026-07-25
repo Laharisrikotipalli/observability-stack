@@ -1,0 +1,24 @@
+# Helm values for the "grafana/promtail" chart
+# Install with:
+#   helm install promtail grafana/promtail -n observability -f kubernetes/loki/promtail-values.yaml
+
+config:
+  clients:
+    - url: http://loki.observability.svc.cluster.local:3100/loki/api/v1/push
+
+  snippets:
+    pipelineStages:
+      - docker: {}
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 150m
+    memory: 128Mi
+
+# Runs as a DaemonSet by default, tailing container stdout/stderr from every
+# node (including our flask-app pods) via the Kubernetes log directory.
+daemonset:
+  enabled: true
