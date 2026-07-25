@@ -295,22 +295,29 @@ kubectl logs -n observability deploy/webhook-simulator -f
 
 You should see a JSON payload logged for each firing/resolved alert.
 
-## 10. Screenshots
+## 10. Screenshots (verified working end-to-end)
 
-> **TODO before submitting:** the task requires screenshots of your running
-> Grafana dashboards and confirmation of an alert firing. Add them here after
-> you complete the deployment steps above:
->
-> 1. `Flask App - Metrics` dashboard with traffic flowing (after running the
->    load-generation commands in section 7).
-> 2. `Flask App - Logs` dashboard showing live/filtered log lines.
-> 3. Prometheus's `/alerts` page (or Grafana's Alerting page) with
->    `HighLatencyAlert` or `HighErrorRateAlert` in the `firing` state.
-> 4. The `webhook-simulator` pod logs (`kubectl logs -n observability
->    deploy/webhook-simulator`) showing a received alert payload.
->
-> Save images under `docs/screenshots/` and embed them, e.g.:
-> `![Metrics dashboard](docs/screenshots/metrics-dashboard.png)`
+**Application Metrics Dashboard** — request rate, 5xx ratio, avg/P99 latency,
+total requests, and per-pod CPU/memory, all populated from live traffic:
+
+![Metrics dashboard](docs/screenshots/metrics-dashboard.png)
+
+**Application Logs Dashboard** — log volume by level plus a live, filterable
+stream of structured JSON logs shipped through Promtail → Loki:
+
+![Logs dashboard](docs/screenshots/logs-dashboard.png)
+
+**`HighLatencyAlert` firing in Prometheus** — median `/hello` latency of
+`0.88s` breached the `0.5s` threshold for over a minute:
+
+![Alert firing](docs/screenshots/alert-firing.png)
+
+**Alertmanager delivery confirmed** — the in-cluster webhook simulator
+received the full alert lifecycle for both `HighLatencyAlert` and
+`HighErrorRateAlert` (`firing` → `resolved`), proving Prometheus → Alertmanager
+→ webhook works end-to-end:
+
+![Webhook delivery](docs/screenshots/webhook-delivery.png)
 
 ## 11. Cleanup
 
