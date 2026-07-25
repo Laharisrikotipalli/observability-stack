@@ -1,10 +1,3 @@
-# Helm values for the "grafana/loki" chart (single-binary mode)
-# Install with:
-#   helm install loki grafana/loki -n observability -f kubernetes/loki/values.yaml
-#
-# Promtail (log shipping agent) is installed separately, see promtail-values.yaml
-# in this same directory.
-
 deploymentMode: SingleBinary
 
 loki:
@@ -36,9 +29,6 @@ singleBinary:
     limits:
       cpu: 500m
       memory: 512Mi
-
-# Explicitly disable the "simple scalable" mode components (read/write/backend)
-# since we're running single-binary mode instead.
 read:
   replicas: 0
 write:
@@ -46,15 +36,12 @@ write:
 backend:
   replicas: 0
 
-# Disable extra memcached sidecars — not needed for this demo, and they were
-# adding meaningful memory pressure on a resource-constrained local cluster.
 chunksCache:
   enabled: false
 
 resultsCache:
   enabled: false
 
-# Disable the chart's bundled minio (not needed for filesystem storage in this demo)
 minio:
   enabled: false
 

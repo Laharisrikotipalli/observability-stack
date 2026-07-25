@@ -1,11 +1,5 @@
-# Helm values for the "kube-prometheus-stack" chart
-# Install with:
-#   helm install prometheus prometheus-community/kube-prometheus-stack \
-#     -n observability -f kubernetes/prometheus/values.yaml
-
 prometheus:
   prometheusSpec:
-    # Only pick up ServiceMonitors labeled release: prometheus (see servicemonitor.yaml)
     serviceMonitorSelector:
       matchLabels:
         release: prometheus
@@ -50,9 +44,6 @@ alertmanager:
             requests:
               storage: 2Gi
 
-  # Alertmanager routing/receivers config.
-  # Replace the webhook URL with your own (e.g. a RequestBin URL, or the simple
-  # webhook-simulator described in the README) before applying.
   config:
     global:
       resolve_timeout: 5m
@@ -90,7 +81,5 @@ prometheus-node-exporter:
       cpu: 50m
       memory: 64Mi
 
-# Grafana is deployed separately via kubernetes/grafana/values.yaml,
-# so disable the sub-chart bundled with kube-prometheus-stack to avoid duplication.
 grafana:
   enabled: false

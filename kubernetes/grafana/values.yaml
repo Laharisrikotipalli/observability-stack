@@ -1,12 +1,3 @@
-# Helm values for the "grafana/grafana" chart
-# Install with:
-#   kubectl create secret generic grafana-admin-credentials \
-#     -n observability --from-literal=admin-user=admin \
-#     --from-literal=admin-password='<CHOOSE_A_STRONG_PASSWORD>'
-#
-#   helm install grafana grafana/grafana \
-#     -n observability -f kubernetes/grafana/values.yaml
-
 admin:
   existingSecret: "grafana-admin-credentials"
   userKey: admin-user
@@ -43,22 +34,29 @@ service:
   type: ClusterIP
   port: 80
 
-# Datasources: Prometheus (metrics) + Loki (logs)
 datasources:
   datasources.yaml:
     apiVersion: 1
     datasources:
       - name: Prometheus
+        uid: Prometheus
         type: prometheus
         access: proxy
         url: http://prometheus-kube-prometheus-prometheus.observability.svc.cluster.local:9090
         isDefault: true
       - name: Loki
+        uid: Loki
         type: loki
         access: proxy
         url: http://loki.observability.svc.cluster.local:3100
+      - name: Alertmanager
+        uid: Alertmanager
+        type: alertmanager
+        access: proxy
+        url: http://prometheus-kube-prometheus-alertmanager.observability.svc.cluster.local:9093
+        jsonData:
+          implementation: prometheus
 
-# Auto-provision the exported dashboards from kubernetes/grafana/dashboards/
 dashboardsConfigMaps:
   default: "grafana-dashboards"
 

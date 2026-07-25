@@ -1,15 +1,3 @@
-"""
-Sample Flask application instrumented for observability.
-
-Exposes:
-  GET /hello    - demo business endpoint (also simulates errors/latency on demand)
-  GET /metrics  - Prometheus-compatible metrics endpoint
-  GET /healthz  - liveness probe endpoint
-  GET /readyz   - readiness probe endpoint
-
-Logs structured JSON to stdout so promtail can ship them to Loki.
-"""
-
 import datetime
 import json
 import logging
@@ -21,10 +9,6 @@ from flask import Flask, request
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 app = Flask(__name__)
-
-# --------------------------------------------------------------------------
-# Structured JSON logging -> stdout (collected by promtail -> Loki)
-# --------------------------------------------------------------------------
 class JsonFormatter(logging.Formatter):
     def format(self, record):
         log_record = {
@@ -44,9 +28,6 @@ app.logger.handlers = [handler]
 app.logger.setLevel(logging.INFO)
 app.logger.propagate = False
 
-# --------------------------------------------------------------------------
-# Prometheus metrics
-# --------------------------------------------------------------------------
 REQUEST_COUNT = Counter(
     "flask_app_requests_total",
     "Total number of app requests",
@@ -66,13 +47,11 @@ def metrics():
 
 @app.route("/healthz")
 def healthz():
-    # Liveness: process is up and able to respond
     return {"status": "alive"}, 200
 
 
 @app.route("/readyz")
 def readyz():
-    # Readiness: app is ready to serve traffic
     return {"status": "ready"}, 200
 
 
@@ -82,16 +61,13 @@ def hello():
     endpoint = request.path
     method = request.method
 
-    # Optional query params let you simulate latency/errors for testing alerts:
-    #   /hello?delay=0.8       -> simulate slow response
-    #   /hello?fail=true       -> simulate a 500 error
     delay = request.args.get("delay", type=float)
     fail = request.args.get("fail", "false").lower() == "true"
 
     try:
         if delay:
             time.sleep(delay)
-        if fail or random.random() < 0.01:  # ~1% baseline error rate
+        if fail or random.random() < 0.01: 
             raise RuntimeError("simulated failure")
 
         status_code = 200
@@ -106,7 +82,7 @@ def hello():
                 }
             },
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  
         status_code = 500
         response = {"message": "Internal Server Error"}
         app.logger.error(

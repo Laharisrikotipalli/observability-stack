@@ -15,7 +15,7 @@ spec:
       labels:
         app: flask-app
       annotations:
-        # Fallback scrape annotations in case ServiceMonitor CRD isn't used
+      
         prometheus.io/scrape: "true"
         prometheus.io/path: "/metrics"
         prometheus.io/port: "5000"

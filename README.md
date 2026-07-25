@@ -152,20 +152,51 @@ helm install grafana grafana/grafana \
   -n observability -f kubernetes/grafana/values.yaml
 ```
 
-### 5.6 Build, push, and deploy the sample app
+### 5.6 Build and deploy the sample app
+
+`kubernetes/sample-app/deployment.yaml` defaults to `image: flask-app:1.0.0` with
+`imagePullPolicy: Never`, i.e. it expects the image to already exist inside the
+cluster's own image store. Pick **one** of the two options below.
+
+**Option A - local cluster, no registry (default, matches the manifest as-is):**
+
+```bash
+cd app
+docker build -t flask-app:1.0.0 .
+cd ..
+
+# kind:
+kind load docker-image flask-app:1.0.0
+
+# Minikube (build directly into Minikube's Docker daemon instead):
+eval $(minikube docker-env)
+docker build -t flask-app:1.0.0 app/
+
+kubectl apply -f kubernetes/sample-app/deployment.yaml
+kubectl apply -f kubernetes/sample-app/service.yaml
+kubectl apply -f kubernetes/sample-app/servicemonitor.yaml
+```
+
+**Option B - push to a registry (needed for cloud clusters like EKS/AKS/GKE):**
 
 ```bash
 cd app
 docker build -t <YOUR_REGISTRY>/flask-app:1.0.0 .
 docker push <YOUR_REGISTRY>/flask-app:1.0.0
 cd ..
-
-# Update the image reference in kubernetes/sample-app/deployment.yaml,
-# then apply:
-kubectl apply -f kubernetes/sample-app/deployment.yaml
-kubectl apply -f kubernetes/sample-app/service.yaml
-kubectl apply -f kubernetes/sample-app/servicemonitor.yaml
 ```
+
+Then in `kubernetes/sample-app/deployment.yaml`, change:
+```yaml
+image: flask-app:1.0.0
+imagePullPolicy: Never
+```
+to:
+```yaml
+image: <YOUR_REGISTRY>/flask-app:1.0.0
+imagePullPolicy: IfNotPresent
+```
+then apply the same three manifests as in Option A.
 
 ### 5.7 Deploy the alert rules and webhook simulator
 
@@ -190,9 +221,13 @@ kubectl port-forward -n observability svc/prometheus-kube-prometheus-alertmanage
 kubectl port-forward -n observability svc/loki 3100:3100
 ```
 
-Grafana is pre-provisioned with both the **Prometheus** and **Loki** data
-sources, and both dashboards (`Flask App - Metrics`, `Flask App - Logs`)
-load automatically from the `grafana-dashboards` ConfigMap.
+Grafana is pre-provisioned with **Prometheus**, **Loki**, and **Alertmanager**
+data sources, and both dashboards (`Flask App - Metrics`, `Flask App - Logs`)
+load automatically from the `grafana-dashboards` ConfigMap. Because
+Alertmanager is wired up as a data source, the firing/pending state of
+`HighLatencyAlert` and `HighErrorRateAlert` (defined in `alerts/app-alerts.yaml`
+and evaluated by Prometheus) is also visible natively in Grafana's own
+**Alerting -> Alert rules** page, not just in the Prometheus/Alertmanager UIs.
 
 ## 7. Verifying Metrics
 
@@ -260,7 +295,24 @@ kubectl logs -n observability deploy/webhook-simulator -f
 
 You should see a JSON payload logged for each firing/resolved alert.
 
-## 10. Cleanup
+## 10. Screenshots
+
+> **TODO before submitting:** the task requires screenshots of your running
+> Grafana dashboards and confirmation of an alert firing. Add them here after
+> you complete the deployment steps above:
+>
+> 1. `Flask App - Metrics` dashboard with traffic flowing (after running the
+>    load-generation commands in section 7).
+> 2. `Flask App - Logs` dashboard showing live/filtered log lines.
+> 3. Prometheus's `/alerts` page (or Grafana's Alerting page) with
+>    `HighLatencyAlert` or `HighErrorRateAlert` in the `firing` state.
+> 4. The `webhook-simulator` pod logs (`kubectl logs -n observability
+>    deploy/webhook-simulator`) showing a received alert payload.
+>
+> Save images under `docs/screenshots/` and embed them, e.g.:
+> `![Metrics dashboard](docs/screenshots/metrics-dashboard.png)`
+
+## 11. Cleanup
 
 ```bash
 helm uninstall grafana prometheus loki promtail -n observability
@@ -274,7 +326,7 @@ minikube delete
 # or: kind delete cluster
 ```
 
-## 11. Design Notes & Trade-offs
+## 12. Design Notes & Trade-offs
 
 - **Filesystem storage for Loki** keeps this demo simple (no object storage
   dependency); for real production use, swap to S3/GCS-backed storage.
@@ -287,3 +339,15 @@ minikube delete
   admin password, which is sufficient for this evaluation. For an externally
   reachable environment, put Grafana behind an Ingress with TLS and either
   basic auth or SSO (e.g. OAuth2 proxy).
+- **The sample app is served with `gunicorn`** (2 worker processes) rather
+  than Flask's built-in dev server, which isn't meant for concurrent/
+  production traffic. `python app.py` still works for quick local debugging
+  outside Docker.
+- **Promtail's pipeline stage is `cri: {}`**, matching the log format used by
+  containerd-based clusters (kind, current Minikube, and most managed cloud
+  K8s node images). If your cluster's container runtime is Docker instead,
+  switch this to `docker: {}` in `kubernetes/loki/promtail-values.yaml`.
+- **Grafana datasources use fixed `uid`s** (`Prometheus`, `Loki`,
+  `Alertmanager`) so the pre-built dashboard JSON — which references those
+  uids directly — resolves correctly on first provision instead of needing
+  manual re-linking in the UI.

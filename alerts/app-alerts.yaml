@@ -1,12 +1,10 @@
-# Requires the Prometheus Operator CRDs (installed automatically by kube-prometheus-stack).
-# Apply with: kubectl apply -f alerts/app-alerts.yaml
+
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
   name: flask-app-alerts
   namespace: observability
   labels:
-    # Must match the ruleSelector configured in kubernetes/prometheus/values.yaml
     release: prometheus
 spec:
   groups:
